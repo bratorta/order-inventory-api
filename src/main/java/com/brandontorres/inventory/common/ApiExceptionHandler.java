@@ -1,5 +1,6 @@
 package com.brandontorres.inventory.common;
 
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
@@ -22,6 +23,16 @@ public class ApiExceptionHandler {
     @ExceptionHandler({InsufficientStockException.class, ConflictException.class})
     ProblemDetail conflict(RuntimeException ex) {
         return problem(HttpStatus.CONFLICT, "Conflict", ex.getMessage());
+    }
+
+    /**
+     * A database constraint rejected the write. The usual case is two requests creating the same SKU
+     * at once: both pass the service check, and the UNIQUE constraint stops the second insert.
+     */
+    @ExceptionHandler(DataIntegrityViolationException.class)
+    ProblemDetail constraintViolation(DataIntegrityViolationException ex) {
+        return problem(HttpStatus.CONFLICT, "Conflict",
+                "The request conflicts with existing data (for example, a duplicate SKU).");
     }
 
     @ExceptionHandler(ObjectOptimisticLockingFailureException.class)

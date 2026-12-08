@@ -1,6 +1,7 @@
 package com.brandontorres.inventory;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.brandontorres.inventory.product.ProductRepository;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -10,9 +11,11 @@ import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 
 import java.util.UUID;
 
+import static org.mockito.Mockito.doReturn;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -29,6 +32,9 @@ class ApiIntegrationTest {
 
     @Autowired
     ObjectMapper json;
+
+    @MockitoSpyBean
+    ProductRepository products;
 
     @Test
     void createsAndReadsAProduct() throws Exception {
@@ -48,6 +54,22 @@ class ApiIntegrationTest {
         postJson("/api/products", body).andExpect(status().isCreated());
         postJson("/api/products", body.replace("DUP-1", "dup-1"))
                 .andExpect(status().isConflict());
+    }
+
+    @Test
+    void duplicateSkuRaceReturns409NotServerError() throws Exception {
+        String body = """
+                {"sku": "RACE-1", "name": "A", "price": 1.00, "stock": 1}
+                """;
+        postJson("/api/products", body).andExpect(status().isCreated());
+
+        // Simulate a concurrent request that checked before the first insert committed:
+        // the service check passes, and only the database UNIQUE constraint stops it.
+        doReturn(false).when(products).existsBySku("RACE-1");
+
+        postJson("/api/products", body)
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.detail").value(org.hamcrest.Matchers.containsString("duplicate SKU")));
     }
 
     @Test
